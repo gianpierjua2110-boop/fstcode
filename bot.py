@@ -1070,7 +1070,9 @@ def _get_code_cpanel_imap_sync(email_cuenta: str, password: str, servidor: str) 
         mail.login(email_cuenta, password)
         mail.select("inbox")
         
-        status, messages = mail.search(None, '(FROM "disneyplus")')
+        status, messages = mail.search(None, '(OR (FROM "disney") (SUBJECT "Disney"))')
+        if status != "OK":
+            status, messages = mail.search(None, '(FROM "disney")')
         if status != "OK" or not messages[0]:
             return f"❌ No se encontraron códigos recientes para {email_cuenta}."
             
@@ -1104,10 +1106,19 @@ def _get_code_cpanel_imap_sync(email_cuenta: str, password: str, servidor: str) 
                         except:
                             pass
                             
+                    if not body and msg.is_multipart():
+                        for part in msg.walk():
+                            if part.get_content_type() == "text/plain":
+                                try:
+                                    body = part.get_payload(decode=True).decode('utf-8', 'ignore')
+                                    break
+                                except:
+                                    pass
                     if not body:
                         continue
                         
-                    texto_limpio = re.sub(r'<style.*?>.*?</style>', ' ', body, flags=re.DOTALL | re.IGNORECASE)
+                    import html as html_lib
+                    texto_limpio = re.sub(r'<style.*?>.*?</style>', ' ', html_lib.unescape(body), flags=re.DOTALL | re.IGNORECASE)
                     texto_limpio = re.sub(r'<[^>]+>', ' ', texto_limpio)
                     matches = re.findall(r'(?<!#)\b(\d{6})\b', texto_limpio)
                     codigos_reales = [m for m in matches if m not in ('707070', '000000', 'ffffff')]
@@ -1143,7 +1154,9 @@ def _get_code_gmail_sync(email_cuenta: str, app_password: str) -> str:
         mail.login(email_cuenta, app_password.replace(" ", ""))
         mail.select("inbox")
 
-        status, messages = mail.search(None, '(FROM "disneyplus")')
+        status, messages = mail.search(None, '(OR (FROM "disney") (SUBJECT "Disney"))')
+        if status != "OK":
+            status, messages = mail.search(None, '(FROM "disney")')
         if status != "OK" or not messages[0]:
             return f"❌ No se encontraron correos de Disney en {email_cuenta}."
 
@@ -1177,10 +1190,19 @@ def _get_code_gmail_sync(email_cuenta: str, app_password: str) -> str:
                         except:
                             pass
                             
+                    if not body and msg.is_multipart():
+                        for part in msg.walk():
+                            if part.get_content_type() == "text/plain":
+                                try:
+                                    body = part.get_payload(decode=True).decode('utf-8', 'ignore')
+                                    break
+                                except:
+                                    pass
                     if not body:
                         continue
 
-                    texto_limpio = re.sub(r'<style.*?>.*?</style>', ' ', body, flags=re.DOTALL | re.IGNORECASE)
+                    import html as html_lib
+                    texto_limpio = re.sub(r'<style.*?>.*?</style>', ' ', html_lib.unescape(body), flags=re.DOTALL | re.IGNORECASE)
                     texto_limpio = re.sub(r'<[^>]+>', ' ', texto_limpio)
                     matches = re.findall(r'(?<!#)\b(\d{6})\b', texto_limpio)
                     codigos_reales = [m for m in matches if m not in ('707070', '000000', 'ffffff')]
