@@ -1,5 +1,5 @@
 const express = require('express');
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const qrcode = require('qrcode-terminal');
 
@@ -136,8 +136,17 @@ function processIncomingMessage(msg) {
 
 async function connectToWhatsApp() {
     const { state, saveCreds } = await useMultiFileAuthState('zeyn_auth_info');
+    let version;
+    try {
+        const latest = await fetchLatestBaileysVersion();
+        version = latest.version;
+        console.log(`[ZEYN BOT] Usando versión WA Web: ${version.join('.')}`);
+    } catch (e) {
+        console.warn('[ZEYN BOT] No se pudo obtener la última versión de WA Web, usando por defecto.');
+    }
 
     sock = makeWASocket({
+        ...(version ? { version } : {}),
         auth: state,
         logger: pino({ level: 'silent' }),
         browser: ['Fstflix Zeyn Bot', 'Chrome', '1.0.0'],
@@ -159,11 +168,13 @@ async function connectToWhatsApp() {
         }
 
         if (connection === 'close') {
-            const shouldReconnect = (lastDisconnect?.error)?.output?.statusCode !== DisconnectReason.loggedOut;
-            console.log('[ZEYN BOT] Conexión cerrada. Reconectando...', shouldReconnect);
+            const statusCode = lastDisconnect?.error?.output?.statusCode;
+            const errorMsg = lastDisconnect?.error?.message || 'desconocido';
+            const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+            console.log(`[ZEYN BOT] Conexión cerrada (code=${statusCode}, error=${errorMsg}). Reconectando... ${shouldReconnect}`);
             isConnected = false;
             if (shouldReconnect) {
-                setTimeout(connectToWhatsApp, 3000);
+                setTimeout(connectToWhatsApp, 5000);
             }
         } else if (connection === 'open') {
             console.log('✅ ¡WhatsApp de ZEYN Conectado exitosamente (+51 982 409 360)!');
