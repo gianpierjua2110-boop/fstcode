@@ -1077,7 +1077,7 @@ def _get_code_cpanel_imap_sync(email_cuenta: str, password: str, servidor: str) 
             return f"❌ No se encontraron códigos recientes para {email_cuenta}."
             
         email_ids = messages[0].split()
-        for e_id in reversed(email_ids[-5:]):
+        for e_id in reversed(email_ids[-10:]):
             res, msg_data = mail.fetch(e_id, "(RFC822)")
             for response_part in msg_data:
                 if isinstance(response_part, tuple):
@@ -1119,6 +1119,8 @@ def _get_code_cpanel_imap_sync(email_cuenta: str, password: str, servidor: str) 
                         
                     import html as html_lib
                     texto_limpio = re.sub(r'<style.*?>.*?</style>', ' ', html_lib.unescape(body), flags=re.DOTALL | re.IGNORECASE)
+                    texto_limpio = re.sub(r'[\u200b-\u200f\u202a-\u202e\ufeff\xad]', '', texto_limpio)
+                    texto_limpio = re.sub(r'</?(?:span|b|strong|font|i|u|em)\b[^>]*>', '', texto_limpio, flags=re.IGNORECASE)
                     texto_limpio = re.sub(r'<[^>]+>', ' ', texto_limpio)
                     matches = re.findall(r'(?<!#)\b(\d{6})\b', texto_limpio)
                     codigos_reales = [m for m in matches if m not in ('707070', '000000', 'ffffff')]
@@ -1161,7 +1163,7 @@ def _get_code_gmail_sync(email_cuenta: str, app_password: str) -> str:
             return f"❌ No se encontraron correos de Disney en {email_cuenta}."
 
         email_ids = messages[0].split()
-        for e_id in reversed(email_ids[-5:]):
+        for e_id in reversed(email_ids[-10:]):
             res, msg_data = mail.fetch(e_id, "(RFC822)")
             for response_part in msg_data:
                 if isinstance(response_part, tuple):
@@ -1203,6 +1205,8 @@ def _get_code_gmail_sync(email_cuenta: str, app_password: str) -> str:
 
                     import html as html_lib
                     texto_limpio = re.sub(r'<style.*?>.*?</style>', ' ', html_lib.unescape(body), flags=re.DOTALL | re.IGNORECASE)
+                    texto_limpio = re.sub(r'[\u200b-\u200f\u202a-\u202e\ufeff\xad]', '', texto_limpio)
+                    texto_limpio = re.sub(r'</?(?:span|b|strong|font|i|u|em)\b[^>]*>', '', texto_limpio, flags=re.IGNORECASE)
                     texto_limpio = re.sub(r'<[^>]+>', ' ', texto_limpio)
                     matches = re.findall(r'(?<!#)\b(\d{6})\b', texto_limpio)
                     codigos_reales = [m for m in matches if m not in ('707070', '000000', 'ffffff')]
