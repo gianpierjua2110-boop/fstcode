@@ -1154,6 +1154,22 @@ def _get_code_gmail_sync(email_cuenta: str, app_password: str) -> str:
     try:
         mail = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=15)
         mail.login(email_cuenta, app_password.replace(" ", ""))
+        from email.header import decode_header as _dec_hdr
+        def _decode_hdr(val):
+            if not val:
+                return ""
+            out = []
+            for part, enc in _dec_hdr(val):
+                if isinstance(part, bytes):
+                    out.append(part.decode(enc or 'utf-8', 'ignore'))
+                else:
+                    out.append(str(part))
+            return "".join(out)
+
+        months_en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+        since_dt = datetime.now(timezone.utc) - timedelta(days=1)
+        since_str = f"{since_dt.day:02d}-{months_en[since_dt.month - 1]}-{since_dt.year}"
+
         folders_to_check = ["INBOX", '"[Gmail]/Spam"', '"[Gmail]/All Mail"', '"[Gmail]/Todos"']
         found_any_disney = False
 
@@ -1165,35 +1181,46 @@ def _get_code_gmail_sync(email_cuenta: str, app_password: str) -> str:
             except Exception:
                 continue
 
-            status, messages = mail.search(None, '(OR (FROM "disney") (SUBJECT "Disney"))')
-            if status != "OK":
-                status, messages = mail.search(None, '(FROM "disney")')
+            status, messages = mail.search(None, f'SINCE {since_str}')
             if status != "OK" or not messages[0]:
                 continue
 
-            found_any_disney = True
             email_ids = messages[0].split()
-            print(f"[GMAIL {email_cuenta}] {folder}: {len(email_ids)} correos Disney encontrados", flush=True)
+            print(f"[GMAIL {email_cuenta}] {folder}: {len(email_ids)} correos desde {since_str}", flush=True)
 
-            for e_id in reversed(email_ids[-10:]):
+            for e_id in reversed(email_ids[-25:]):
+                res, hdr_data = mail.fetch(e_id, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
+                raw_hdr = None
+                for part in hdr_data:
+                    if isinstance(part, tuple):
+                        raw_hdr = part[1]
+                        break
+                if not raw_hdr:
+                    continue
+                hdr_msg = email.message_from_bytes(raw_hdr)
+                subj = _decode_hdr(hdr_msg.get('Subject', ''))
+                from_hdr = _decode_hdr(hdr_msg.get('From', ''))
+
+                if 'disney' not in subj.lower() and 'disney' not in from_hdr.lower():
+                    continue
+
+                found_any_disney = True
+                date_tuple = email.utils.parsedate_tz(hdr_msg.get('Date'))
+                diff_min = None
+                if date_tuple:
+                    local_date = datetime.fromtimestamp(email.utils.mktime_tz(date_tuple), timezone.utc)
+                    now = datetime.now(timezone.utc)
+                    diff = now - local_date
+                    diff_min = round(diff.total_seconds() / 60, 1)
+                    if diff > timedelta(minutes=15):
+                        print(f"[GMAIL {email_cuenta}] Saltando correo antiguo ({diff_min} min): {subj[:50]}", flush=True)
+                        continue
+
                 res, msg_data = mail.fetch(e_id, "(RFC822)")
                 for response_part in msg_data:
                     if not isinstance(response_part, tuple):
                         continue
                     msg = email.message_from_bytes(response_part[1])
-                    subj = str(msg.get('Subject', ''))
-
-                    date_tuple = email.utils.parsedate_tz(msg.get('Date'))
-                    diff_min = None
-                    if date_tuple:
-                        local_date = datetime.fromtimestamp(email.utils.mktime_tz(date_tuple), timezone.utc)
-                        now = datetime.now(timezone.utc)
-                        diff = now - local_date
-                        diff_min = round(diff.total_seconds() / 60, 1)
-                        if diff > timedelta(minutes=15):
-                            print(f"[GMAIL {email_cuenta}] Saltando correo antiguo ({diff_min} min): {subj[:50]}", flush=True)
-                            continue
-
                     html_parts = []
                     text_parts = []
                     if msg.is_multipart():
@@ -1238,7 +1265,7 @@ def _get_code_gmail_sync(email_cuenta: str, app_password: str) -> str:
 
         mail.logout()
         if not found_any_disney:
-            return f"❌ No se encontraron correos de Disney en {email_cuenta}."
+            return f"❌ No se encontraron correos recientes de Disney en {email_cuenta}."
         return "❌ Se encontraron correos de Disney, pero ninguno reciente con un código válido (15 min)."
 
     except Exception as e:
