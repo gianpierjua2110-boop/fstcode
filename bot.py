@@ -943,7 +943,7 @@ async def get_code_royplay(email: str, plataforma: str) -> str:
         page.on("response", on_response)
 
         try:
-            await page.goto("https://reseller.royplay.com", wait_until="networkidle", timeout=30000)
+            await page.goto("https://reseller.royplay.com", wait_until="domcontentloaded", timeout=45000)
 
             # Esperamos que cargue el título para asegurarnos de que la página renderizó
             await page.wait_for_selector("text='Gestión de Códigos'", timeout=15000)
