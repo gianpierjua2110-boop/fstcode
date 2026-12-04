@@ -1154,68 +1154,91 @@ def _get_code_gmail_sync(email_cuenta: str, app_password: str) -> str:
     try:
         mail = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=15)
         mail.login(email_cuenta, app_password.replace(" ", ""))
-        mail.select("inbox")
+        folders_to_check = ["INBOX", '"[Gmail]/Spam"', '"[Gmail]/All Mail"', '"[Gmail]/Todos"']
+        found_any_disney = False
 
-        status, messages = mail.search(None, '(OR (FROM "disney") (SUBJECT "Disney"))')
-        if status != "OK":
-            status, messages = mail.search(None, '(FROM "disney")')
-        if status != "OK" or not messages[0]:
-            return f"❌ No se encontraron correos de Disney en {email_cuenta}."
+        for folder in folders_to_check:
+            try:
+                sel_status, _ = mail.select(folder, readonly=True)
+                if sel_status != "OK":
+                    continue
+            except Exception:
+                continue
 
-        email_ids = messages[0].split()
-        for e_id in reversed(email_ids[-10:]):
-            res, msg_data = mail.fetch(e_id, "(RFC822)")
-            for response_part in msg_data:
-                if isinstance(response_part, tuple):
+            status, messages = mail.search(None, '(OR (FROM "disney") (SUBJECT "Disney"))')
+            if status != "OK":
+                status, messages = mail.search(None, '(FROM "disney")')
+            if status != "OK" or not messages[0]:
+                continue
+
+            found_any_disney = True
+            email_ids = messages[0].split()
+            print(f"[GMAIL {email_cuenta}] {folder}: {len(email_ids)} correos Disney encontrados", flush=True)
+
+            for e_id in reversed(email_ids[-10:]):
+                res, msg_data = mail.fetch(e_id, "(RFC822)")
+                for response_part in msg_data:
+                    if not isinstance(response_part, tuple):
+                        continue
                     msg = email.message_from_bytes(response_part[1])
-                    
+                    subj = str(msg.get('Subject', ''))
+
                     date_tuple = email.utils.parsedate_tz(msg.get('Date'))
+                    diff_min = None
                     if date_tuple:
                         local_date = datetime.fromtimestamp(email.utils.mktime_tz(date_tuple), timezone.utc)
                         now = datetime.now(timezone.utc)
                         diff = now - local_date
+                        diff_min = round(diff.total_seconds() / 60, 1)
                         if diff > timedelta(minutes=15):
+                            print(f"[GMAIL {email_cuenta}] Saltando correo antiguo ({diff_min} min): {subj[:50]}", flush=True)
                             continue
-                            
-                    body = ""
+
+                    html_parts = []
+                    text_parts = []
                     if msg.is_multipart():
                         for part in msg.walk():
-                            if part.get_content_type() == "text/html":
-                                try:
-                                    body = part.get_payload(decode=True).decode('utf-8', 'ignore')
-                                    break
-                                except:
-                                    pass
+                            ctype = part.get_content_type()
+                            if ctype == "text/html":
+                                payload = part.get_payload(decode=True)
+                                if payload:
+                                    html_parts.append(payload.decode('utf-8', 'ignore'))
+                            elif ctype == "text/plain":
+                                payload = part.get_payload(decode=True)
+                                if payload:
+                                    text_parts.append(payload.decode('utf-8', 'ignore'))
                     else:
-                        try:
-                            body = msg.get_payload(decode=True).decode('utf-8', 'ignore')
-                        except:
-                            pass
-                            
-                    if not body and msg.is_multipart():
-                        for part in msg.walk():
-                            if part.get_content_type() == "text/plain":
-                                try:
-                                    body = part.get_payload(decode=True).decode('utf-8', 'ignore')
-                                    break
-                                except:
-                                    pass
-                    if not body:
-                        continue
+                        payload = msg.get_payload(decode=True)
+                        if payload:
+                            html_parts.append(payload.decode('utf-8', 'ignore'))
 
                     import html as html_lib
-                    texto_limpio = re.sub(r'<style.*?>.*?</style>', ' ', html_lib.unescape(body), flags=re.DOTALL | re.IGNORECASE)
-                    texto_limpio = re.sub(r'[\u200b-\u200f\u202a-\u202e\ufeff\xad]', '', texto_limpio)
-                    texto_limpio = re.sub(r'</?(?:span|b|strong|font|i|u|em)\b[^>]*>', '', texto_limpio, flags=re.IGNORECASE)
-                    texto_limpio = re.sub(r'<[^>]+>', ' ', texto_limpio)
-                    matches = re.findall(r'(?<!#)\b(\d{6})\b', texto_limpio)
-                    codigos_reales = [m for m in matches if m not in ('707070', '000000', 'ffffff')]
-                    
+                    codigos_reales = []
+                    for raw in html_parts + text_parts:
+                        texto_limpio = re.sub(r'<style.*?>.*?</style>', ' ', html_lib.unescape(raw), flags=re.DOTALL | re.IGNORECASE)
+                        texto_limpio = re.sub(r'[\u200b-\u200f\u202a-\u202e\ufeff\xad]', '', texto_limpio)
+                        texto_limpio = texto_limpio.replace('\xa0', ' ')
+                        texto_limpio = re.sub(r'</?(?:span|b|strong|font|i|u|em)\b[^>]*>', '', texto_limpio, flags=re.IGNORECASE)
+                        texto_limpio = re.sub(r'<[^>]+>', ' ', texto_limpio)
+                        matches = re.findall(r'(?<!#)\b(\d{6})\b', texto_limpio)
+                        codigos_reales = [m for m in matches if m not in ('707070', '000000', 'ffffff')]
+                        if not codigos_reales:
+                            spaced = re.findall(r'(?<!\d)(\d(?:\s+\d){5})(?!\d)', texto_limpio)
+                            for s in spaced:
+                                c = re.sub(r'\s+', '', s)
+                                if c not in ('707070', '000000', 'ffffff'):
+                                    codigos_reales.append(c)
+                        if codigos_reales:
+                            break
+
+                    print(f"[GMAIL {email_cuenta}] Correo reciente ({diff_min} min) subj='{subj[:50]}' codigos={codigos_reales}", flush=True)
                     if codigos_reales:
                         mail.logout()
                         return f"🔑 Aquí tienes el código extraído de {email_cuenta}:\n\n`{codigos_reales[0]}`"
 
         mail.logout()
+        if not found_any_disney:
+            return f"❌ No se encontraron correos de Disney en {email_cuenta}."
         return "❌ Se encontraron correos de Disney, pero ninguno reciente con un código válido (15 min)."
 
     except Exception as e:
