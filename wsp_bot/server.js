@@ -14,9 +14,10 @@ const ZEYN_OFFICIAL_NUMBER = '977788810';
 let sock = null;
 let isConnected = false;
 
-// Conjunto de JIDs reconocidos de Garu TV (incluye números directos y LIDs)
+// Conjunto de JIDs reconocidos (incluye números directos y LIDs)
 const knownGaruJids = new Set([
     '51924746824@s.whatsapp.net',
+    '222325123350725@lid',
     TARGET_BOT_JID
 ]);
 
@@ -259,19 +260,23 @@ async function procesarPedidoZeynEnLaravel(texto) {
 function processIncomingMessage(msg) {
     if (!msg) return;
     const key = msg.key || msg.update?.key;
+    const remoteJid = key?.remoteJid || '';
+
+    // Ignorar estados de WhatsApp, canales y grupos para evitar falsos positivos
+    if (!remoteJid || remoteJid === 'status@broadcast' || remoteJid.endsWith('@g.us') || remoteJid.endsWith('@newsletter')) {
+        return;
+    }
 
     if (pendingRequests.size > 0) {
         const rawObj = msg.update?.message || msg.message;
         const msgKeys = rawObj ? Object.keys(rawObj).join(',') : 'sin-message';
-        console.log(`[WSP RAW] De: ${key?.remoteJid} | fromMe=${Boolean(key?.fromMe)} | keys=${msgKeys} | stub=${msg.messageStubType || '-'}`);
+        console.log(`[WSP RAW] De: ${remoteJid} | fromMe=${Boolean(key?.fromMe)} | keys=${msgKeys} | stub=${msg.messageStubType || '-'}`);
     }
 
     if (key?.fromMe) return;
 
     const text = extractMessageText(msg).trim();
     if (!text) return;
-
-    const remoteJid = key?.remoteJid || '';
 
     // Log para depuración cuando hay peticiones en espera
     if (pendingRequests.size > 0) {
