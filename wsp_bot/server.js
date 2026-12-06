@@ -43,6 +43,8 @@ function extractMessageText(msg) {
             m = m.documentWithCaptionMessage.message;
         } else if (m.editedMessage?.message) {
             m = m.editedMessage.message;
+        } else if (m.protocolMessage?.editedMessage?.message) {
+            m = m.protocolMessage.editedMessage.message;
         } else {
             break;
         }
@@ -257,6 +259,13 @@ async function procesarPedidoZeynEnLaravel(texto) {
 function processIncomingMessage(msg) {
     if (!msg) return;
     const key = msg.key || msg.update?.key;
+
+    if (pendingRequests.size > 0) {
+        const rawObj = msg.update?.message || msg.message;
+        const msgKeys = rawObj ? Object.keys(rawObj).join(',') : 'sin-message';
+        console.log(`[WSP RAW] De: ${key?.remoteJid} | fromMe=${Boolean(key?.fromMe)} | keys=${msgKeys} | stub=${msg.messageStubType || '-'}`);
+    }
+
     if (key?.fromMe) return;
 
     const text = extractMessageText(msg).trim();
