@@ -1345,7 +1345,12 @@ async def get_code_mttmail(email_cliente: str, user: str = None, password: str =
             await browser.close()
             return "❌ Se encontraron mensajes, pero no se pudo extraer el código PIN."
     except Exception as e:
-        print(f"Error MTTMail Playwright (url={panel_url}): {e}", flush=True)
+        try:
+            cur_url = page.url
+            title = await page.title()
+        except Exception:
+            cur_url, title = panel_url, "?"
+        print(f"Error MTTMail Playwright (url={cur_url}, title={title}, user={panel_user}): {e}", flush=True)
         return "❌ Hubo un error de conexión al buscar en el panel secundario."
 
 async def receive_email(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
