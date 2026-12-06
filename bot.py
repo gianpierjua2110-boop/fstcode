@@ -374,7 +374,7 @@ async def get_code_sdnetpanel(email: str, accion: str, panel_user_param: str = N
     import re
     
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True)
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
         page = await browser.new_page()
         try:
             # Login dinámico o por defecto
@@ -637,7 +637,7 @@ async def get_code_codeflix(email: str, accion: str, panel_user_param: str = Non
     import os
     import re
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True)
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
         page = await browser.new_page()
         try:
             await page.goto("https://codeflix.cc")
@@ -927,7 +927,7 @@ async def get_code_royplay(email: str, plataforma: str) -> str:
     target_plat = plat_map.get(plataforma.lower(), 'disney')
 
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True)
+        browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
         # Forzar zona horaria de Perú para que el renderizado web y el check coincidan visualmente
         context = await browser.new_context(timezone_id="America/Lima")
         page = await context.new_page()
@@ -1287,7 +1287,7 @@ async def get_code_mttmail(email_cliente: str, user: str = None, password: str =
     
     try:
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
+            browser = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
             page = await browser.new_page()
             
             await page.goto(panel_url, wait_until="domcontentloaded", timeout=25000)
