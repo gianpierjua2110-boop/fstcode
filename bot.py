@@ -1045,7 +1045,12 @@ async def get_code_royplay(email: str, plataforma: str) -> str:
             return "❌ No se encontraron códigos recientes para este correo en la base de datos."
 
         except Exception as e:
-            print(f"Error royplay: {e}", flush=True)
+            try:
+                title = await page.title()
+                cur_url = page.url
+            except Exception:
+                title, cur_url = "?", "?"
+            print(f"Error royplay (url={cur_url}, title={title}): {e}", flush=True)
             return f"Hubo un error de conexión con el sistema. Detalle para depuración:\n\n{str(e)}"
         finally:
             await browser.close()
@@ -1285,17 +1290,17 @@ async def get_code_mttmail(email_cliente: str, user: str = None, password: str =
             browser = await p.chromium.launch(headless=True)
             page = await browser.new_page()
             
-            await page.goto(panel_url, timeout=15000)
-            
+            await page.goto(panel_url, wait_until="domcontentloaded", timeout=25000)
+
             # Iniciar sesión si lo pide
             if await page.locator("#usuario").count() > 0:
                 await page.locator("#usuario").fill(panel_user)
                 await page.locator("#password").fill(panel_pass)
                 await page.locator(".login-submit").click()
-                await page.wait_for_timeout(2000)
-                
+                await page.wait_for_timeout(3000)
+
             # Esperar a que cargue el buscador
-            await page.wait_for_selector("#correo", timeout=10000)
+            await page.wait_for_selector("#correo", timeout=20000)
             
             # Buscar el correo
             await page.locator("#correo").fill(email_cliente)
@@ -1340,7 +1345,7 @@ async def get_code_mttmail(email_cliente: str, user: str = None, password: str =
             await browser.close()
             return "❌ Se encontraron mensajes, pero no se pudo extraer el código PIN."
     except Exception as e:
-        print(f"Error MTTMail Playwright: {e}", flush=True)
+        print(f"Error MTTMail Playwright (url={panel_url}): {e}", flush=True)
         return "❌ Hubo un error de conexión al buscar en el panel secundario."
 
 async def receive_email(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
